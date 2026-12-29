@@ -1,0 +1,10 @@
+{
+  "name": "steam-auth",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "author": "XasYer",
+  "license": "MIT",
+  "repository": "github:XasYer/steam-auth",
+  "description": "Steam 插件的浏览器扫码登录与授权功能 DLC"
+}
