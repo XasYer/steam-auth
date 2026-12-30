@@ -43,53 +43,64 @@ function open (key, row) {
 }
 
 export async function createStorage (db, directory) {
-  const { DataTypes, base: { Op, sequelize } } = db
-  const sessions = db.define('sessions', {
-    steamId: {
-      type: DataTypes.STRING, primaryKey: true, allowNull: false,
-      references: { model: 'user', key: 'steamId' }, onDelete: 'CASCADE'
-    },
-    userId: { type: DataTypes.STRING, allowNull: false },
-    expiresAt: { type: DataTypes.BIGINT, allowNull: false },
-    sealed: { type: DataTypes.TEXT, allowNull: false }
-  }, { indexes: [{ fields: ['userId', 'expiresAt'] }] })
-  await sessions.sync()
+  if (typeof db.table !== 'function' || typeof db.run !== 'function' || typeof db.migrate !== 'function') {
+    throw new Error('请先更新 steam-plugin 至支持 node:sqlite 的版本并重启机器人')
+  }
+
+  // 复用旧版的表名、外键与密钥。已存在的密文和认证数据无需重新加密。
+  const table = db.table('sessions')
+  await db.migrate(1, async tx => {
+    await tx.run(`CREATE TABLE IF NOT EXISTS "${table}" (
+      steamId TEXT NOT NULL PRIMARY KEY REFERENCES user(steamId) ON DELETE CASCADE,
+      userId TEXT NOT NULL, expiresAt INTEGER NOT NULL, sealed TEXT NOT NULL
+    )`)
+    await tx.run(`CREATE INDEX IF NOT EXISTS "${table}_user_id_expires_at" ON "${table}" (userId, expiresAt)`)
+  })
   const key = await loadKey(directory)
-  const live = () => ({ [Op.gt]: Date.now() })
-  const where = (userId, steamId) => ({ userId: String(userId), steamId: String(steamId) })
+  const live = `FROM "${table}" WHERE userId = ? AND steamId = ? AND expiresAt > ?`
+  const account = (userId, steamId) => [String(userId), String(steamId)]
 
   return {
     async save (userId, steamId, refreshToken, expiresAt, signal) {
-      const account = where(userId, steamId)
-      const row = { ...account, expiresAt }
+      const row = { userId: String(userId), steamId: String(steamId), expiresAt }
       row.sealed = seal(key, row, refreshToken)
-      await sequelize.transaction({ type: 'IMMEDIATE' }, async transaction => {
+      await db.transaction(async tx => {
         // 用户扫码期间可能切换或解绑账号，提交前再次检查，不能替其他用户登录。
-        const current = await sequelize.models.user.findOne({
-          where: { ...account, isBind: true }, attributes: ['id'], transaction
-        })
-        if (!current) throw new Error('当前绑定已经改变')
         signal.throwIfAborted()
-        await sessions.upsert(row, { transaction })
+        const current = await tx.get('SELECT 1 FROM user WHERE userId = ? AND steamId = ? AND isBind = 1',
+          [row.userId, row.steamId])
+        if (!current) throw new Error('当前绑定已经改变')
+        await tx.run(`INSERT INTO "${table}" (userId, steamId, expiresAt, sealed) VALUES (?, ?, ?, ?)
+          ON CONFLICT(steamId) DO UPDATE SET
+            userId = excluded.userId, expiresAt = excluded.expiresAt, sealed = excluded.sealed`,
+          [row.userId, row.steamId, row.expiresAt, row.sealed])
         signal.throwIfAborted()
       })
       return row
     },
     find (userId, steamId) {
-      return sessions.findOne({ where: { ...where(userId, steamId), expiresAt: live() }, raw: true })
+      return db.get(`SELECT * ${live}`, [...account(userId, steamId), Date.now()])
     },
     async hasLogin (userId, steamId) {
-      return !!steamId && !!await sessions.count({ where: { ...where(userId, steamId), expiresAt: live() } })
+      return !!steamId && !!await db.get(`SELECT 1 ${live}`, [...account(userId, steamId), Date.now()])
     },
     async accountIds (userId) {
-      const rows = await sessions.findAll({ where: { userId: String(userId), expiresAt: live() }, attributes: ['steamId'], raw: true })
+      const rows = await db.all(`SELECT steamId FROM "${table}" WHERE userId = ? AND expiresAt > ?`,
+        [String(userId), Date.now()])
       return rows.map(row => row.steamId)
     },
-    count: () => sessions.count({ where: { expiresAt: live() } }),
+    async count () {
+      return (await db.get(`SELECT COUNT(*) AS count FROM "${table}" WHERE expiresAt > ?`, [Date.now()])).count
+    },
     read: row => open(key, row),
-    remove (userId, steamId, sealed) {
+    async remove (userId, steamId, sealed) {
       // 过期请求不得删除之后新登录的会话。
-      return sessions.destroy({ where: { ...where(userId, steamId), ...(sealed && { sealed }) } })
+      const sql = `DELETE FROM "${table}" WHERE userId = ? AND steamId = ?`
+      const ids = account(userId, steamId)
+      const result = sealed
+        ? await db.run(sql + ' AND sealed = ?', [...ids, sealed])
+        : await db.run(sql, ids)
+      return result.changes
     }
   }
 }
