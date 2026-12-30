@@ -9,6 +9,7 @@ import { withSteamSession } from '../../components/steamAuth.js'
 // 手动与定时触发共享同一个执行标志，开关关闭时仍允许退订。
 export function createFamily (ctx, sessions) {
   const { db, signal } = ctx
+  const progressKey = `steam-plugin:dlc:${ctx.id}:family:`
   const enabled = () => !signal.aborted && Config.getDlcConfig(ctx.id)?.familyPush
   let running = false
 
@@ -32,7 +33,7 @@ export function createFamily (ctx, sessions) {
     running = true
     try {
       const subscriptions = await db.familyInventoryPush.getAll()
-      await pushTimedGames(subscriptions, ctx.redis.key('family:'), 'family', getItems, getGames, signal)
+      await pushTimedGames(subscriptions, progressKey, 'family', getItems, getGames, signal)
       return !signal.aborted
     } finally {
       running = false

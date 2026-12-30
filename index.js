@@ -53,7 +53,7 @@ export default {
   author: 'XasYer',
   repository: 'https://github.com/XasYer/steam-auth',
   description: '使用 Steam 手机端确认浏览器会话，管理当前绑定账号的授权功能',
-  cfg: { apiKey: false },
+  cfg: { apiKey: false, intercept: false },
   settings: {
     familyPush: { key: '家庭库存推送', def: false, desc: '允许已登录的用户在群内订阅家庭新增游戏' },
     familyInterval: { key: '家庭库存间隔', def: '0 0 12 * * ?', desc: '家庭库存检查间隔，可填写分钟数或 cron 表达式，默认每天中午 12 点' }
@@ -108,7 +108,10 @@ export default {
     const sessions = createSessions(ctx.db, storage, ctx.signal)
     const family = createFamily(ctx, sessions)
     const { session, accountIds, count, hasLogin, forget } = sessions
-    registerSteamAuth({ session, accountIds, count, hasLogin, forget, family }, ctx.signal)
+    const service = { session, accountIds, count, hasLogin, forget, family }
+    // 允许已使用 node:sqlite 的主插件与 DLC 分开更新。每次启用只注册一次。
+    if (ctx.provide) ctx.provide('steam-auth', service)
+    else registerSteamAuth(service, ctx.signal)
     active = { sessions, family, qr: createQr(ctx.db, sessions, ctx.signal) }
   },
   disable () {
