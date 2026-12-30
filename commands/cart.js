@@ -1,10 +1,9 @@
 import { App, Config, Render } from '../../../components/index.js'
 import { accountOwner } from '../../../models/playerNames.js'
 import { displayLimit } from '../../../models/layout/grid.js'
-import { cartItems } from '../../../models/store.js'
 import { withStoreCountry } from '../store.js'
-import { modifyCart, clearCart, readCart } from '../cart.js'
-import { cartSheet } from '../../../models/pictures/cart.js'
+import { cartItems, modifyCart, clearCart, readCart } from '../cart.js'
+import { cartSheet } from '../pictures/cart.js'
 
 const rule = {
   modify: {

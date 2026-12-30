@@ -1,7 +1,7 @@
 import { App, Config, Render } from '../../../components/index.js'
 import { api, utils } from '../../../models/index.js'
 import { displayLimit } from '../../../models/layout/grid.js'
-import { clientSheet } from '../../../models/pictures/client.js'
+import { clientSheet } from '../pictures/client.js'
 
 const baseReg = '(?:客户端|client|clinet|c)'
 

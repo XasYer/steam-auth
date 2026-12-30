@@ -1,4 +1,31 @@
-import { api } from '../../models/index.js'
+import { api, utils } from '../../models/index.js'
+import { asset } from '../../models/store.js'
+
+// 一次查询可见的套餐和捆绑包，同号商品按类型区分，礼物等重复项只取一次详情。
+export async function cartItems (lines, country) {
+  const products = new Map()
+  const key = line => line.packageid ? 'sub:' + line.packageid : 'bundle:' + line.bundleid
+  for (const line of lines) {
+    if (line.packageid) products.set(key(line), { packageid: line.packageid })
+    else if (line.bundleid) products.set(key(line), { bundleid: line.bundleid })
+  }
+  const items = products.size
+    ? await api.IStoreBrowseService.GetItems([...products.values()], { include_assets: true }, country).catch(() => ({}))
+    : {}
+  return lines.map(line => {
+    const id = line.packageid || line.bundleid
+    const item = items[key(line)] || items[id] || {}
+    const image = item.assets?.asset_url_format ? asset(item, 'header') : ''
+    const fallback = item.appid ? utils.steam.getHeaderImgUrlByAppid(item.appid) : ''
+    return {
+      name: item.name || '未知项目', image: image || fallback, fallback,
+      product: id ? (line.packageid ? 'SubID ' : 'BundleID ') + id : '',
+      appid: item.appid, kind: line.packageid ? '游戏或 DLC' : line.bundleid ? '捆绑包' : '其他商品',
+      price: line.price_when_added?.formatted_amount, invalid: line.is_valid === false,
+      gift: line.flags?.is_gift
+    }
+  })
+}
 
 const types = {
   app: { field: 'appid', label: '游戏' },

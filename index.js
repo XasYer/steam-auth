@@ -1,6 +1,5 @@
 import { join } from 'node:path'
 import { Version } from '../../components/index.js'
-import { registerSteamAuth } from '../../components/steamAuth.js'
 import { createStorage } from './auth/storage.js'
 import { createSessions } from './auth/sessions.js'
 import { createQr } from './auth/qr.js'
@@ -61,7 +60,7 @@ export default {
   commands: [
     ...row('扫码登录 / 确认扫码登录 / 取消扫码登录', '先阅读说明，私聊申请并核对本人二维码', guide, confirm, cancel),
     ...row('登录状态 / 刷新登录 / 退出登录', '私聊管理当前账号，退出只清除本机授权', status, refresh, logout),
-    ...row('(开启|关闭)家庭库存推送', '在群内订阅，退订无需登录', subscription(current)),
+    ...row('(开启|关闭)家庭库存推送', '在群内订阅，退订无需登录', subscription()),
     ...row('家庭库存 / 私密库存 / 入库 AppID', '查看游戏或领取免费游戏',
       command('family', inventory.familyInventory, '家庭库存', '家庭共享的游戏'),
       command('privateList', inventory.privateInventory, '私密库存', '查看私密游戏'),
@@ -102,16 +101,25 @@ export default {
     run: () => active.family.callback()
   }],
   async init (ctx) {
+    if (!ctx.withRequestSignal || !ctx.db.subscription) {
+      throw new Error('请先更新主插件至支持权限服务和扩展订阅的版本并重启机器人')
+    }
     storage = await createStorage(ctx.db, join(Version.pluginPath, 'data'))
   },
   enable (ctx) {
     const sessions = createSessions(ctx.db, storage, ctx.signal)
     const family = createFamily(ctx, sessions)
     const { session, accountIds, count, hasLogin, forget } = sessions
-    const service = { session, accountIds, count, hasLogin, forget, family }
-    // 允许已使用 node:sqlite 的主插件与 DLC 分开更新。每次启用只注册一次。
-    if (ctx.provide) ctx.provide('steam-auth', service)
-    else registerSteamAuth(service, ctx.signal)
+    // 仅为管理端和其他扩展公开本地状态，个人凭据和注销能力不进入公共服务。
+    ctx.provide('steam-auth', { accountIds, count, hasLogin }, { intercept: false })
+    ctx.provide('credential.steam', session)
+    ctx.provide('permission.login', async ({ userId, steamId }) =>
+      await hasLogin(userId, steamId) || '请先私聊机器人发送 #steam扫码登录')
+    ctx.hook('binding.removed', ({ steamId }) => forget(steamId))
+    ctx.hook('binding.badges', async ({ userId }) => ({
+      steamIds: await accountIds(userId), label: '扫码绑定', icon: 'qr'
+    }))
+    ctx.hook('stats.user', async () => ({ label: '扫码', value: await count() }))
     active = { sessions, family, qr: createQr(ctx.db, sessions, ctx.signal) }
   },
   disable () {

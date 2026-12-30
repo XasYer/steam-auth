@@ -3,7 +3,7 @@ import { App, Config, Render } from '../../../components/index.js'
 import { api } from '../../../models/index.js'
 import { libraryOwner } from '../../../models/playerNames.js'
 import { displayLimit } from '../../../models/layout/grid.js'
-import { saveSheet } from '../../../models/pictures/save.js'
+import { saveSheet } from '../pictures/save.js'
 import { achievementIcon, gameSchema, unlockedNames } from '../../../models/achievement.js'
 import axios from 'axios'
 

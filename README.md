@@ -23,7 +23,7 @@
 
 ## 安装与更新
 
-请使用支持 `node:sqlite` 的 [steam-plugin](https://github.com/XasYer/steam-plugin) 和匹配版本的扩展，推荐 Node.js 24 LTS。首次安装前请更新主插件并重启机器人。确认机器人所在环境能够运行 Git 并访问 GitHub。扩展与主插件共享进程，请先核对仓库来源。
+请使用支持权限服务、请求取消和扩展订阅的 [steam-plugin](https://github.com/XasYer/steam-plugin)，推荐 Node.js 24 LTS。首次安装前请更新主插件并重启机器人。确认机器人所在环境能够运行 Git 并访问 GitHub。扩展与主插件共享进程，请先核对仓库来源。
 
 由**机器人主人**在聊天中发送以下指令，主插件会自动下载到 `dlc/steam-auth/` 并加载。扩展复用主插件已有的依赖，无需单独运行 npm 或 pnpm。
 
@@ -48,9 +48,20 @@
 
 ### 登录服务与其他扩展
 
-启用时通过 `ctx.provide('steam-auth', …)` 注册登录服务。停用、卸载或热重载时由主插件撤销本轮注册，已有绑定和加密会话表不变。已经使用 `node:sqlite` 的旧版主插件仍可通过原登录入口加载本扩展。使用新版主插件时，主人可用 `#steam服务列表 steam-auth` 检查注册情况。
+**本次升级需要同步更新主插件和本扩展后重启。** 旧版专用注册入口已移除。已有绑定、加密会话、家庭库存订阅和推送进度沿用原数据。停用或重载扩展会撤销本轮服务和事件，并中止相关请求。
 
-其他 DLC 可用 `ctx.has('steam-auth')` 判断是否已启用，或用 `await ctx.use('steam-auth').hasLogin(userId, steamId)` 检查本地授权记录。这个检查不会刷新会话，也不能证明远端授权仍然有效。通用服务查询只提供 `hasLogin`、`accountIds` 和 `count`。需要授权的指令请沿用主插件的 `cfg.accessToken` 和本人身份检查。
+只要求已登录时，指令声明 `cfg.require: 'login'`，或执行 `await ctx.checkPermission('login', userId, steamId)` 并检查返回值的 `allowed`。这只查本地授权记录，不会刷新会话，也不能证明远端授权仍然有效。实际调用授权接口的指令沿用 `cfg.accessToken: true`，只需商店 Cookie 的指令可用 `cfg.accessToken: 'cookie'`。主插件通过受保护的 `credential.steam` 服务按发起人身份申请本次会话。
+
+管理端仍可调用 `ctx.use('steam-auth')`，公开方法仅有 `hasLogin`、`accountIds` 和 `count`。机器人主人可用 `#steam服务列表 steam-auth` 检查注册情况。绑定标记、用户统计和家庭库存订阅通过[通用扩展事件](https://github.com/XasYer/steam-plugin/blob/main/dlc/README.md#账号与推送事件)提供。
+
+如果你维护依赖旧接口的 DLC，请按下表调整。使用方只依赖主插件的公开接口即可。每项权限和凭据服务同时只能有一个提供者，切换实现前请先停用原提供者。
+
+| 旧用法 | 更新后的用法 |
+| --- | --- |
+| 从 `components/steamAuth.js` 导入 `loginRequired` | 使用 `cfg.require: 'login'` 或检查 `ctx.checkPermission` 返回的 `allowed` |
+| 通过公开服务的 `session` 方法获取会话 | 指令优先声明 `cfg.accessToken`。后台任务在确认账号归属后可用 `ctx.utils.steam.getAccessToken(userId, steamId, mode)`，先检查 `success` |
+| 调用 `withSteamSession` | 在 `ctx.withRequestSignal(signal, run)` 回调内发起请求 |
+| 调用 `db.familyInventoryPush` | 使用 [`ctx.db.subscription`](https://github.com/XasYer/steam-plugin/blob/main/dlc/README.md#账号与推送事件)，将 `'familyInventory'` 作为首个参数。退订时需同时指定用户、SteamID、机器人和群 |
 
 本扩展的指令和登录服务不接受通用拦截。该保护不能隔离同一进程中的其他扩展，仍需检查所有已安装 DLC 的代码。
 

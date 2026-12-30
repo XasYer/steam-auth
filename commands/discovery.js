@@ -4,7 +4,7 @@ import { accountOwner } from '../../../models/playerNames.js'
 import { displayLimit } from '../../../models/layout/grid.js'
 import { discoveryGames } from '../../../models/store.js'
 import { withStoreCountry } from '../store.js'
-import { discoverySheet } from '../../../models/pictures/games.js'
+import { discoverySheet } from '../pictures/discovery.js'
 
 const rule = {
   queue: {
