@@ -1,10 +1,13 @@
-import { App, Config, Render, Version } from '../../../components/index.js'
+import { fileURLToPath } from 'node:url'
+import { App, Config, Render } from '../../../components/index.js'
 import { api } from '../../../models/index.js'
 import { libraryOwner } from '../../../models/playerNames.js'
 import { displayLimit } from '../../../models/layout/grid.js'
 import { saveSheet } from '../../../models/pictures/save.js'
 import { achievementIcon, gameSchema, unlockedNames } from '../../../models/achievement.js'
 import axios from 'axios'
+
+const chapterDir = fileURLToPath(new URL('../resources/SplitFiction/', import.meta.url)).replaceAll('\\', '/')
 
 const rule = {
   saveData: {
@@ -67,7 +70,7 @@ function chapter (key) {
   if (!item?.name) return { name: '未知章节', detail: '暂无记录' }
   return {
     name: item.name, detail: item.chapter + '-' + item.scene,
-    image: Version.pluginPath + '/resources/SplitFiction/' + item.name + '.png'
+    image: chapterDir + item.name + '.webp'
   }
 }
 
